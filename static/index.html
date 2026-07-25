@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VAYU — Visual Architecture Yielding Understanding</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0a14;--panel:#0d1117;--border:#1a1f2e;--text:#c9d1d9;--accent:#00d4ff;--green:#22c55e;--orange:#ff6b35;--red:#ef4444;--dim:#484f58}
+body{background:var(--bg);color:var(--text);font-family:'SF Mono','Fira Code',monospace;overflow:hidden;height:100vh}
+#canvas3d{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0}
+#ui{position:fixed;top:0;left:0;width:100%;height:100%;z-index:10;pointer-events:none}
+#ui>*{pointer-events:auto}
+
+#topbar{position:absolute;top:0;left:0;right:0;height:48px;background:rgba(13,17,23,0.92);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:12px;backdrop-filter:blur(12px)}
+#topbar .logo{font-size:18px;font-weight:700;color:var(--accent);letter-spacing:2px}
+#topbar .logo span{color:var(--dim);font-weight:400;font-size:11px;margin-left:6px}
+#search{flex:1;max-width:400px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 12px;color:var(--text);font-size:12px;outline:none}
+#search:focus{border-color:var(--accent)}
+#stats-bar{display:flex;gap:16px;font-size:11px;color:var(--dim)}
+#stats-bar .stat b{color:var(--accent)}
+
+#sidebar{position:absolute;top:48px;left:0;bottom:0;width:260px;background:rgba(13,17,23,0.92);border-right:1px solid var(--border);overflow-y:auto;padding:12px;backdrop-filter:blur(12px);transition:transform .3s}
+#sidebar.collapsed{transform:translateX(-260px)}
+.sidebar-section{margin-bottom:16px}
+.sidebar-section h3{font-size:11px;text-transform:uppercase;color:var(--accent);margin-bottom:8px;letter-spacing:1px}
+.filter-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px}
+.filter-row input[type=checkbox]{accent-color:var(--accent)}
+.filter-row select{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:2px 6px;border-radius:4px;font-size:11px}
+.community-chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;margin:2px;cursor:pointer;border:1px solid transparent;transition:all .2s}
+.community-chip:hover{border-color:var(--accent)}
+
+#detail-panel{position:absolute;top:48px;right:0;bottom:0;width:360px;background:rgba(13,17,23,0.95);border-left:1px solid var(--border);overflow-y:auto;padding:16px;transform:translateX(360px);transition:transform .3s;backdrop-filter:blur(12px)}
+#detail-panel.open{transform:translateX(0)}
+#detail-panel h2{font-size:14px;color:var(--accent);margin-bottom:8px;word-break:break-all}
+#detail-panel .close-btn{position:absolute;top:12px;right:12px;background:none;border:none;color:var(--dim);cursor:pointer;font-size:18px}
+.metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.metric-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+.metric-card .label{font-size:9px;text-transform:uppercase;color:var(--dim)}
+.metric-card .value{font-size:16px;font-weight:700;color:var(--accent)}
+.dep-list{font-size:11px;max-height:150px;overflow-y:auto}
+.dep-list div{padding:3px 0;border-bottom:1px solid var(--border);color:var(--green)}
+.code-preview{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;font-size:11px;max-height:300px;overflow:auto;white-space:pre-wrap;color:#abb2bf;margin-top:8px;line-height:1.5}
+
+#minimap{position:absolute;bottom:16px;left:16px;width:180px;height:120px;background:rgba(13,17,23,0.85);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+#minimap canvas{width:100%;height:100%}
+
+#tooltip{position:fixed;background:rgba(13,17,23,0.95);border:1px solid var(--accent);border-radius:6px;padding:8px 12px;font-size:11px;pointer-events:none;display:none;z-index:100;max-width:300px;backdrop-filter:blur(8px)}
+#tooltip .tt-name{color:var(--accent);font-weight:700}
+#tooltip .tt-type{color:var(--dim);font-size:10px}
+
+.search-results{position:absolute;top:44px;left:200px;background:var(--panel);border:1px solid var(--border);border-radius:6px;max-height:250px;overflow-y:auto;display:none;width:360px;z-index:50}
+.search-results.show{display:block}
+.search-results div{padding:8px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border)}
+.search-results div:hover{background:rgba(0,212,255,0.1)}
+.search-results div .sr-type{color:var(--dim);font-size:10px;margin-left:6px}
+
+#loading{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:200;text-align:center}
+#loading .spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+#code-modal{position:fixed;inset:0;background:rgba(0,0,0,0.8);z-index:200;display:none;align-items:center;justify-content:center}
+#code-modal.show{display:flex}
+#code-modal .modal-content{background:var(--panel);border:1px solid var(--border);border-radius:10px;width:80%;max-width:900px;max-height:85vh;overflow:auto;padding:20px}
+#code-modal .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#code-modal .modal-header h2{color:var(--accent);font-size:14px}
+#code-modal pre{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:14px;font-size:12px;line-height:1.6;overflow:auto;max-height:70vh;white-space:pre;color:#abb2bf}
+
+#community-legend{position:absolute;bottom:16px;right:16px;background:rgba(13,17,23,0.85);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:10px;max-height:200px;overflow-y:auto}
+#community-legend h4{color:var(--accent);margin-bottom:6px;font-size:11px}
+.leg-item{display:flex;align-items:center;gap:6px;margin:2px 0}
+.leg-dot{width:8px;height:8px;border-radius:50%}
+</style>
+</head>
+<body>
+
+<canvas id="canvas3d"></canvas>
+
+<div id="ui">
+  <div id="topbar">
+    <div class="logo">VAYU<span>Visual Architecture Yielding Understanding</span></div>
+    <input type="text" id="search" placeholder="Search files, classes, functions..." autocomplete="off">
+    <div id="stats-bar">
+      <span class="stat">Files: <b id="s-files">0</b></span>
+      <span class="stat">Lines: <b id="s-loc">0</b></span>
+      <span class="stat">Functions: <b id="s-funcs">0</b></span>
+      <span class="stat">Complexity: <b id="s-cx">0</b></span>
+      <span class="stat">Dead: <b id="s-dead" style="color:var(--red)">0%</b></span>
+    </div>
+  </div>
+
+  <div id="sidebar">
+    <div class="sidebar-section">
+      <h3>Scan Directory</h3>
+      <input type="text" id="scan-path" placeholder="Path to scan..." style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:4px;font-size:11px;margin-bottom:6px">
+      <button onclick="doScan()" style="width:100%;background:var(--accent);color:#000;border:none;padding:6px;border-radius:4px;cursor:pointer;font-weight:700;font-size:11px">SCAN</button>
+    </div>
+    <div class="sidebar-section">
+      <h3>Filters</h3>
+      <div class="filter-row"><input type="checkbox" id="f-py" checked><label for="f-py">.py</label>
+        <input type="checkbox" id="f-js" checked><label for="f-js">.js/.ts</label></div>
+      <div class="filter-row"><label>Min Complexity:</label>
+        <select id="f-cx"><option value="0">Any</option><option value="5">5+</option><option value="10">10+</option><option value="20">20+</option></select></div>
+      <div class="filter-row"><input type="checkbox" id="f-dead" checked><label for="f-dead">Show Dead Code</label></div>
+    </div>
+    <div class="sidebar-section">
+      <h3>Communities</h3>
+      <div id="community-list"></div>
+    </div>
+    <div class="sidebar-section">
+      <h3>Quick Stats</h3>
+      <div id="quick-stats" style="font-size:11px;color:var(--dim)"></div>
+    </div>
+  </div>
+
+  <div id="detail-panel">
+    <button class="close-btn" onclick="closeDetail()">&times;</button>
+    <div id="detail-content"></div>
+  </div>
+
+  <div id="tooltip"><div class="tt-name"></div><div class="tt-type"></div><div class="tt-info"></div></div>
+
+  <div id="minimap"><canvas id="minimap-canvas"></canvas></div>
+  <div id="community-legend"><h4>Communities</h4><div id="leg-items"></div></div>
+
+  <div class="search-results" id="search-results"></div>
+</div>
+
+<div id="code-modal">
+  <div class="modal-content">
+    <div class="modal-header"><h2 id="modal-filename"></h2><button class="close-btn" onclick="closeModal()" style="background:none;border:none;color:var(--dim);cursor:pointer;font-size:18px">&times;</button></div>
+    <pre id="modal-code"></pre>
+  </div>
+</div>
+
+<div id="loading"><div class="spinner"></div><div style="color:var(--dim);font-size:12px">Initializing VAYU...</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const API = '';
+let graphData = null;
+let scene, camera, renderer, controls;
+let nodeObjects = [], edgeObjects = [], labels = [];
+let raycaster, mouse, hoveredObj = null;
+let particleSystem;
+const nodeMap = {};
+const clock = new THREE.Clock();
+
+function init() {
+  scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x0a0a14, 0.0015);
+
+  camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 5000);
+  camera.position.set(0, 150, 300);
+
+  renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas3d'), antialias: true, alpha: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+  const ambient = new THREE.AmbientLight(0x111122, 0.5);
+  scene.add(ambient);
+  const point = new THREE.PointLight(0x00d4ff, 1.5, 800);
+  point.position.set(0, 200, 0);
+  scene.add(point);
+  const point2 = new THREE.PointLight(0xff6b35, 0.8, 600);
+  point2.position.set(-100, -100, 100);
+  scene.add(point2);
+
+  raycaster = new THREE.Raycaster();
+  raycaster.params.Points = { threshold: 5 };
+  mouse = new THREE.Vector2();
+
+  initParticles();
+  initControls();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  document.getElementById('canvas3d').addEventListener('mousemove', onMouseMove);
+  document.getElementById('canvas3d').addEventListener('click', onMouseClick);
+  document.getElementById('search').addEventListener('input', onSearch);
+
+  animate();
+}
+
+function initParticles() {
+  const count = 2000;
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 1000;
+    positions[i * 3 + 1] = (Math.random() - 0.5) * 1000;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * 1000;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({ color: 0x1a2a3a, size: 0.8, transparent: true, opacity: 0.6 });
+  particleSystem = new THREE.Points(geo, mat);
+  scene.add(particleSystem);
+}
+
+function initControls() {
+  let isDragging = false, prevMouse = { x: 0, y: 0 };
+  let spherical = { theta: 0, phi: Math.PI / 4, radius: 300 };
+  let target = new THREE.Vector3(0, 0, 0);
+
+  function updateCamera() {
+    camera.position.x = target.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta);
+    camera.position.y = target.y + spherical.radius * Math.cos(spherical.phi);
+    camera.position.z = target.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta);
+    camera.lookAt(target);
+  }
+  updateCamera();
+
+  const canvas = document.getElementById('canvas3d');
+  canvas.addEventListener('mousedown', (e) => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('mouseup', () => { isDragging = false; });
+  canvas.addEventListener('mouseleave', () => { isDragging = false; });
+  canvas.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - prevMouse.x, dy = e.clientY - prevMouse.y;
+    spherical.theta -= dx * 0.005;
+    spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi + dy * 0.005));
+    prevMouse = { x: e.clientX, y: e.clientY };
+    updateCamera();
+  });
+  canvas.addEventListener('wheel', (e) => {
+    spherical.radius = Math.max(20, Math.min(2000, spherical.radius + e.deltaY * 0.5));
+    updateCamera();
+  });
+
+  window._orbitUpdate = updateCamera;
+  window._orbitState = spherical;
+  window._orbitTarget = target;
+}
+
+function onMouseMove(e) {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(nodeObjects);
+  const tooltip = document.getElementById('tooltip');
+
+  if (intersects.length > 0) {
+    const obj = intersects[0].object;
+    if (hoveredObj !== obj) {
+      if (hoveredObj) unhighlightNode(hoveredObj);
+      hoveredObj = obj;
+      highlightNode(obj);
+    }
+    const data = obj.userData;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top = (e.clientY + 14) + 'px';
+    tooltip.querySelector('.tt-name').textContent = data.name;
+    tooltip.querySelector('.tt-type').textContent = data.type + ' — ' + data.file;
+    tooltip.querySelector('.tt-info').textContent = `LOC: ${data.loc} | Complexity: ${data.complexity} | Community: ${data.community}`;
+  } else {
+    if (hoveredObj) { unhighlightNode(hoveredObj); hoveredObj = null; }
+    tooltip.style.display = 'none';
+  }
+}
+
+function onMouseClick(e) {
+  if (e.target.closest('#ui') && !e.target.closest('#canvas3d')) return;
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(nodeObjects);
+  if (intersects.length > 0) {
+    showFileDetail(intersects[0].object.userData);
+  }
+}
+
+function highlightNode(obj) {
+  obj.material._origEmissive = obj.material.emissive.clone();
+  obj.material.emissive.set(0x00d4ff);
+  obj.scale.setScalar(1.4);
+  highlightCommunity(obj.userData.community);
+}
+
+function unhighlightNode(obj) {
+  if (obj.material._origEmissive) obj.material.emissive.copy(obj.material._origEmissive);
+  obj.scale.setScalar(1);
+  unhighlightCommunity();
+}
+
+function highlightCommunity(cid) {
+  if (cid < 0) return;
+  nodeObjects.forEach(o => {
+    if (o.userData.community === cid) { o.material.opacity = 1; }
+    else { o.material.opacity = 0.2; }
+  });
+}
+
+function unhighlightCommunity() {
+  nodeObjects.forEach(o => { o.material.opacity = 1; });
+}
+
+function buildGraph(data) {
+  while (scene.children.length > 3) scene.remove(scene.children[scene.children.length - 1]);
+  nodeObjects = []; edgeObjects = []; labels = [];
+
+  const nodes = data.nodes;
+  const edges = data.edges;
+
+  // Force-directed layout (simple 3D)
+  const pos = forceLayout3D(nodes, edges);
+
+  nodes.forEach((n, i) => {
+    const p = pos[n.id] || { x: 0, y: 0, z: 0 };
+    const radius = Math.max(1.5, Math.min(12, n.size * 0.6));
+    const color = new THREE.Color(n.color);
+
+    const geo = new THREE.SphereGeometry(radius, 16, 16);
+    const mat = new THREE.MeshPhongMaterial({
+      color: color,
+      emissive: color.clone().multiplyScalar(0.3),
+      transparent: true,
+      opacity: 0.92,
+      shininess: 80,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(p.x, p.y, p.z);
+    mesh.userData = n;
+    scene.add(mesh);
+    nodeObjects.push(mesh);
+    nodeMap[n.id] = mesh;
+  });
+
+  edges.forEach(e => {
+    const src = nodeMap[e.source], tgt = nodeMap[e.target];
+    if (!src || !tgt) return;
+    const points = [src.position.clone(), tgt.position.clone()];
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const isImport = e.type === 'imports';
+    const mat = new THREE.LineBasicMaterial({
+      color: isImport ? 0x22c55e : 0x1a2a3a,
+      transparent: true,
+      opacity: isImport ? 0.4 : 0.15,
+    });
+    const line = new THREE.Line(geo, mat);
+    line.userData = e;
+    scene.add(line);
+    edgeObjects.push(line);
+  });
+
+  document.getElementById('loading').style.display = 'none';
+}
+
+function forceLayout3D(nodes, edges) {
+  const pos = {};
+  const vel = {};
+  const N = nodes.length;
+  const spacing = Math.max(20, 300 / Math.pow(N, 0.33));
+
+  nodes.forEach((n, i) => {
+    const phi = Math.acos(2 * ((i + 0.5) / N) - 1);
+    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+    const r = spacing * Math.pow(N, 0.33) * 0.5;
+    pos[n.id] = {
+      x: r * Math.sin(phi) * Math.cos(theta),
+      y: r * Math.sin(phi) * Math.sin(theta) + (Math.random() - 0.5) * spacing,
+      z: r * Math.cos(phi)
+    };
+    vel[n.id] = { x: 0, y: 0, z: 0 };
+  });
+
+  const nodeIdx = {};
+  nodes.forEach((n, i) => { nodeIdx[n.id] = i; });
+
+  for (let iter = 0; iter < 80; iter++) {
+    const temp = 1.0 - iter / 80;
+
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const a = nodes[i], b = nodes[j];
+        let dx = pos[a.id].x - pos[b.id].x;
+        let dy = pos[a.id].y - pos[b.id].y;
+        let dz = pos[a.id].z - pos[b.id].z;
+        let dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.1;
+        const force = (spacing * spacing) / dist * 0.1;
+        const fx = (dx / dist) * force * temp;
+        const fy = (dy / dist) * force * temp;
+        const fz = (dz / dist) * force * temp;
+        vel[a.id].x += fx; vel[a.id].y += fy; vel[a.id].z += fz;
+        vel[b.id].x -= fx; vel[b.id].y -= fy; vel[b.id].z -= fz;
+      }
+    }
+
+    edges.forEach(e => {
+      const a = nodeIdx[e.source], b = nodeIdx[e.target];
+      if (a === undefined || b === undefined) return;
+      const na = nodes[a], nb = nodes[b];
+      let dx = pos[nb.id].x - pos[na.id].x;
+      let dy = pos[nb.id].y - pos[na.id].y;
+      let dz = pos[nb.id].z - pos[na.id].z;
+      let dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.1;
+      const force = (dist - spacing * 0.5) * 0.02 * temp;
+      const fx = (dx / dist) * force;
+      const fy = (dy / dist) * force;
+      const fz = (dz / dist) * force;
+      vel[na.id].x += fx; vel[na.id].y += fy; vel[na.id].z += fz;
+      vel[nb.id].x -= fx; vel[nb.id].y -= fy; vel[nb.id].z -= fz;
+    });
+
+    nodes.forEach(n => {
+      const v = vel[n.id];
+      const damping = 0.85;
+      v.x *= damping; v.y *= damping; v.z *= damping;
+      const maxV = 5;
+      const mag = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+      if (mag > maxV) { v.x *= maxV / mag; v.y *= maxV / mag; v.z *= maxV / mag; }
+      pos[n.id].x += v.x;
+      pos[n.id].y += v.y;
+      pos[n.id].z += v.z;
+    });
+  }
+
+  return pos;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  if (particleSystem) {
+    particleSystem.rotation.y = t * 0.01;
+    particleSystem.rotation.x = Math.sin(t * 0.005) * 0.1;
+  }
+
+  nodeObjects.forEach((o, i) => {
+    const s = o.scale.x;
+    if (Math.abs(s - 1) > 0.01 && o !== hoveredObj) {
+      o.scale.setScalar(s + (1 - s) * 0.1);
+    }
+  });
+
+  renderer.render(scene, camera);
+  renderMinimap();
+}
+
+function renderMinimap() {
+  const canvas = document.getElementById('minimap-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 180; canvas.height = 120;
+  ctx.fillStyle = 'rgba(10,10,20,0.9)';
+  ctx.fillRect(0, 0, 180, 120);
+
+  nodeObjects.forEach(o => {
+    const p = o.position.clone().project(camera);
+    const x = (p.x * 0.5 + 0.5) * 180;
+    const y = (-p.y * 0.5 + 0.5) * 120;
+    ctx.fillStyle = o.userData.color;
+    ctx.fillRect(x - 1, y - 1, 2, 2);
+  });
+
+  const cp = camera.position.clone().project(camera);
+  const cx = (cp.x * 0.5 + 0.5) * 180;
+  const cy = (-cp.y * 0.5 + 0.5) * 120;
+  ctx.strokeStyle = '#00d4ff';
+  ctx.strokeRect(cx - 10, cy - 7, 20, 14);
+}
+
+async function doScan() {
+  const path = document.getElementById('scan-path').value.trim();
+  if (!path) return;
+  document.getElementById('loading').style.display = 'block';
+  try {
+    const res = await fetch(API + '/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      graphData = data.graph;
+      buildGraph(data.graph);
+      updateStats(data.graph.stats);
+      updateCommunities(data.graph);
+    }
+  } catch (e) {
+    document.getElementById('loading').innerHTML = '<div style="color:var(--red);font-size:12px">Scan failed: ' + e.message + '</div>';
+  }
+}
+
+function updateStats(s) {
+  document.getElementById('s-files').textContent = s.total_files;
+  document.getElementById('s-loc').textContent = s.total_loc.toLocaleString();
+  document.getElementById('s-funcs').textContent = s.total_functions;
+  document.getElementById('s-cx').textContent = s.avg_complexity;
+  document.getElementById('s-dead').textContent = s.dead_code_pct + '%';
+
+  document.getElementById('quick-stats').innerHTML = `
+    <div>Nodes: ${s.total_nodes}</div>
+    <div>Edges: ${s.total_edges}</div>
+    <div>Communities: ${s.communities}</div>
+    <div>Hotspots: ${s.hotspot_count}</div>
+    <div>Dead code: ${s.dead_code_count} items</div>
+  `;
+}
+
+function updateCommunities(data) {
+  const list = document.getElementById('community-list');
+  const leg = document.getElementById('leg-items');
+  const colors = data.communityColors || {};
+  list.innerHTML = ''; leg.innerHTML = '';
+
+  const all = document.createElement('div');
+  all.className = 'community-chip';
+  all.style.background = 'var(--accent)';
+  all.style.color = '#000';
+  all.textContent = 'All';
+  all.onclick = () => applyCommunityFilter(null);
+  list.appendChild(all);
+
+  Object.entries(colors).forEach(([cid, color]) => {
+    const chip = document.createElement('div');
+    chip.className = 'community-chip';
+    chip.style.background = color;
+    chip.style.color = '#000';
+    chip.textContent = `#${cid}`;
+    chip.onclick = () => applyCommunityFilter(parseInt(cid));
+    list.appendChild(chip);
+
+    const legItem = document.createElement('div');
+    legItem.className = 'leg-item';
+    legItem.innerHTML = `<div class="leg-dot" style="background:${color}"></div><span>Community ${cid}</span>`;
+    leg.appendChild(legItem);
+  });
+}
+
+function applyCommunityFilter(cid) {
+  if (!graphData) return;
+  const nodes = graphData.nodes;
+  const filtered = cid === null ? nodes : nodes.filter(n => n.community === cid || n.type === 'file');
+  const showIds = new Set(filtered.map(n => n.id));
+  nodeObjects.forEach(o => {
+    o.visible = showIds.has(o.userData.id);
+  });
+  edgeObjects.forEach(e => {
+    const s = e.userData.source, t = e.userData.target;
+    e.visible = showIds.has(s) && showIds.has(t);
+  });
+}
+
+function showFileDetail(data) {
+  const panel = document.getElementById('detail-panel');
+  const content = document.getElementById('detail-content');
+
+  const children = graphData ? graphData.nodes.filter(n => n.file === data.file && n.id !== data.id) : [];
+  const imports = graphData ? graphData.edges.filter(e => e.source === data.id && e.type === 'imports') : [];
+  const dependents = graphData ? graphData.edges.filter(e => e.target === data.id && e.type === 'imports') : [];
+
+  content.innerHTML = `
+    <h2>${data.name}</h2>
+    <div style="color:var(--dim);font-size:11px;margin-bottom:8px">${data.file} — ${data.type}</div>
+    <div class="metric-grid">
+      <div class="metric-card"><div class="label">Lines</div><div class="value">${data.loc}</div></div>
+      <div class="metric-card"><div class="label">Complexity</div><div class="value" style="color:${data.complexity > 10 ? 'var(--red)' : data.complexity > 5 ? 'var(--orange)' : 'var(--green)'}">${data.complexity}</div></div>
+      <div class="metric-card"><div class="label">Community</div><div class="value">${data.community >= 0 ? '#' + data.community : data.hotspot ? 'HOTSPOT' : data.dead ? 'DEAD' : '—'}</div></div>
+      <div class="metric-card"><div class="label">Type</div><div class="value">${data.type}</div></div>
+    </div>
+    ${data.params && data.params.length ? '<div style="margin:8px 0"><b style="color:var(--dim);font-size:10px">PARAMS:</b> <span style="font-size:11px">' + data.params.join(', ') + '</span></div>' : ''}
+    ${data.docstring ? '<div style="margin:8px 0;font-size:11px;color:var(--green)">' + data.docstring.slice(0, 200) + '</div>' : ''}
+    ${children.length ? '<div style="margin-top:12px"><b style="color:var(--dim);font-size:10px">CONTAINS (' + children.length + ')</b><div class="dep-list">' + children.map(c => '<div>' + c.name + ' <span style="color:var(--dim)">' + c.type + ' L' + c.line + '</span></div>').join('') + '</div></div>' : ''}
+    ${imports.length ? '<div style="margin-top:12px"><b style="color:var(--dim);font-size:10px">IMPORTS (' + imports.length + ')</b><div class="dep-list">' + imports.map(e => '<div>' + e.target + '</div>').join('') + '</div></div>' : ''}
+    ${dependents.length ? '<div style="margin-top:12px"><b style="color:var(--dim);font-size:10px">IMPORTED BY (' + dependents.length + ')</b><div class="dep-list">' + dependents.map(e => '<div>' + e.source + '</div>').join('') + '</div></div>' : ''}
+    <button onclick="showCodeModal('${data.file.replace(/'/g, "\\'")}')" style="margin-top:12px;background:var(--accent);color:#000;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:700">View Source Code</button>
+  `;
+  panel.classList.add('open');
+}
+
+function closeDetail() {
+  document.getElementById('detail-panel').classList.remove('open');
+}
+
+async function showCodeModal(filePath) {
+  const modal = document.getElementById('code-modal');
+  document.getElementById('modal-filename').textContent = filePath;
+  document.getElementById('modal-code').textContent = 'Loading...';
+  modal.classList.add('show');
+
+  try {
+    const res = await fetch(API + '/file/' + encodeURIComponent(filePath));
+    const data = await res.json();
+    document.getElementById('modal-code').textContent = data.code || 'No code available';
+    highlightCode(document.getElementById('modal-code'));
+  } catch (e) {
+    document.getElementById('modal-code').textContent = 'Failed to load: ' + e.message;
+  }
+}
+
+function closeModal() {
+  document.getElementById('code-modal').classList.remove('show');
+}
+
+function highlightCode(pre) {
+  let html = pre.textContent;
+  html = html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  html = html.replace(/(#.*$)/gm, '<span style="color:#5c6370">$1</span>');
+  html = html.replace(/\b(def|class|import|from|return|if|else|elif|for|while|try|except|finally|with|as|lambda|yield|async|await|self|True|False|None|and|or|not|in|is)\b/g, '<span style="color:#c678dd">$1</span>');
+  html = html.replace(/\b(function|const|let|var|export|default|new|this|typeof|instanceof|throw|switch|case|break|continue|do|for|in|of|class|extends|super|import|from|require|module|async|await|Promise|try|catch|finally|return|if|else|while|do|switch|case|break|continue|new|delete|void|in|instanceof|typeof|true|false|null|undefined|NaN|Infinity)\b/g, '<span style="color:#c678dd">$1</span>');
+  html = html.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)/g, '<span style="color:#98c379">$1</span>');
+  html = html.replace(/\b(\d+\.?\d*)\b/g, '<span style="color:#d19a66">$1</span>');
+  pre.innerHTML = html;
+}
+
+function onSearch(e) {
+  const q = e.target.value.toLowerCase().trim();
+  const results = document.getElementById('search-results');
+  if (!q || !graphData) { results.classList.remove('show'); return; }
+
+  const matches = graphData.nodes.filter(n => n.name.toLowerCase().includes(q)).slice(0, 20);
+  if (matches.length === 0) { results.classList.remove('show'); return; }
+
+  results.innerHTML = matches.map(m =>
+    `<div onclick="focusNode('${m.id}')">${m.name}<span class="sr-type">${m.type} — ${m.file}</span></div>`
+  ).join('');
+  results.classList.add('show');
+}
+
+function focusNode(nid) {
+  document.getElementById('search-results').classList.remove('show');
+  const obj = nodeMap[nid];
+  if (!obj) return;
+  obj.material.emissive.set(0x00d4ff);
+  obj.scale.setScalar(2);
+
+  const pos = obj.position;
+  const s = window._orbitState;
+  const t = window._orbitTarget;
+  t.lerp(pos, 0.3);
+  s.radius = 80;
+  if (window._orbitUpdate) window._orbitUpdate();
+
+  showFileDetail(obj.userData);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeDetail(); closeModal(); }
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  init();
+  setTimeout(() => {
+    document.getElementById('loading').style.display = 'none';
+  }, 3000);
+});
+</script>
+</body>
+</html>
